@@ -48,7 +48,7 @@ class GenericReleaseTest(unittest.TestCase):
             with tarfile.open(fileobj=io.BytesIO(first), mode='r:gz') as tar:
                 members = tar.getmembers()
                 regular = {m.name: tar.extractfile(m).read() for m in members if m.isfile()}
-                self.assertEqual(len(regular), 27)
+                self.assertEqual(len(regular), 28)
                 self.assertFalse(any('private-settings' in n for n in regular))
                 for member in members:
                     self.assertEqual((member.uid, member.gid, member.uname, member.gname,
@@ -65,8 +65,10 @@ class GenericReleaseTest(unittest.TestCase):
                 self.assertIn('shadowsocks/payload/bin/ss_latency.sh',regular)
                 self.assertIn('shadowsocks/payload/scripts/ss_latency.sh',regular)
                 self.assertIn('shadowsocks/payload/res/ss-latency-capabilities.js',regular)
+                self.assertIn('shadowsocks/payload/init.d/S99ss_latency.sh',regular)
+                self.assertEqual(tar.getmember('shadowsocks/payload/init.d/S99ss_latency.sh').mode,0o755)
                 manifest = regular['shadowsocks/manifest.md5'].decode().splitlines()
-                self.assertEqual(len(manifest), 24)
+                self.assertEqual(len(manifest), 25)
                 for line in manifest:
                     digest, name = line.split()
                     self.assertEqual(hashlib.md5(regular['shadowsocks/payload/' + name]).hexdigest(), digest)

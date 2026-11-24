@@ -10,6 +10,7 @@
 - 客户端补丁使用 uTLS 和其他依赖；应用补丁后由 Go 的固定 `go.mod` / `go.sum` 获取。依赖自身的 MIT、BSD 等许可继续适用，不能代替主项目的许可。
 - CA bundle 来源为 [curl CA Extract](https://curl.se/docs/caextract.html) 从 Mozilla certdata 提取的证书数据，适用 [Mozilla Public License 2.0](https://www.mozilla.org/en-US/MPL/2.0/)。Releases 包含该 CA bundle，保留其原始来源头部，另附 MPL-2.0 全文；源码仓库记录已验收快照的哈希。
 - Go 标准库适用 [Go BSD 许可](https://go.dev/LICENSE)。`runtime-tools/` 仅使用标准库；本仓库不分发 Go 工具链。
+- 本地重建的 `4.38.3-r7000.5-full.2` 完整离线包另附 Go BSD 许可全文。完整包包含原版插件运行文件及修改版 AnyTLS 内核，公开分发前需确认这些材料的适用许可及分发条件。
 - 新图标是本项目生成的资源；实际设备截图、账号配置和私有服务商资料不包含在公开仓库中。
 - `android/` 是独立的原生 Java 管理客户端，应用代码和构建脚本适用本项目原创内容的许可范围。APK 只包含该应用的代码与生成图标，不捆绑路由器插件、AnyTLS 内核、Android SDK 或 JDK；Android 平台 API 与运行库由设备系统提供。
 - Android 的 JVM 合成测试由使用者另外提供 `org.json:json:20240303` 测试 JAR；该 JAR 不包含在 APK、仓库或 Android 源码发布包中，其自身许可继续适用。

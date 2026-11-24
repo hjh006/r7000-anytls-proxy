@@ -13,6 +13,7 @@ fail() { printf 'Enhancement: %s\n' "$1" >&2; exit 1; }
 allowed_path() {
   case "$1" in
     bin/anytls|bin/ss-flock|bin/ss-https-probe|bin/ss-tcp-probe|bin/ss_latency.sh|scripts/ss_anytls.sh|scripts/ss_health.sh|scripts/ss_failover.sh|scripts/ss_adblock.sh|scripts/ss_latency.sh|scripts/ss_routing.sh|scripts/ss_dns_hooks.sh|scripts/ss_webtest.sh|scripts/uninstall_shadowsocks.sh|ss/ssconfig.sh|ss/cru/foreign.sh|ss/rules/dnsmasq.postconf|ss/rules/cacert.pem|ss/rules/cacert.pem.sha256|webs/Main_Ss_Content.asp|res/ss-health.js|res/ss-health.css|res/icon-shadowsocks.png|res/ss-latency-capabilities.js) return 0 ;;
+    init.d/S99ss_latency.sh|res/ss-latency-status.js) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -105,7 +106,7 @@ RUNTIME_TOOL="$PAYLOAD/bin/ss-flock"
 KS_ROOT=$(CDPATH= cd -P "$KS_ROOT" && pwd) || fail 'Cannot resolve the installed root directory.'
 [ -f "$KS_ROOT/ss/version" ] && [ "$(cat "$KS_ROOT/ss/version")" = 4.38.3 ] || fail 'An installed fancyss 4.38.3 is required.'
 [ -d "$PAYLOAD" ] && [ ! -L "$PAYLOAD" ] && [ -f "$PACKAGE/manifest.md5" ] && [ ! -L "$PACKAGE/manifest.md5" ] || fail 'Payload or manifest is missing.'
-awk 'NF != 2 || length($1) != 32 || $1 !~ /^[0-9a-fA-F]+$/ || $2 !~ /^[A-Za-z0-9._\/-]+$/ || $2 ~ /(^|\/)\.\.?($|\/)/ || $2 ~ /\/\// || $2 ~ /^\// {exit 1} {if (seen[$2]++) exit 1; count++} END {if (count != 24) exit 1}' "$PACKAGE/manifest.md5" || fail 'Manifest format or file count is invalid.'
+awk 'NF != 2 || length($1) != 32 || $1 !~ /^[0-9a-fA-F]+$/ || $2 !~ /^[A-Za-z0-9._\/-]+$/ || $2 ~ /(^|\/)\.\.?($|\/)/ || $2 ~ /\/\// || $2 ~ /^\// {exit 1} {if (seen[$2]++) exit 1; count++} END {if (count != 25) exit 1}' "$PACKAGE/manifest.md5" || fail 'Manifest format or file count is invalid.'
 
 WORK=$(mktemp -d "$RUN_ROOT/r7000-enhancement.XXXXXX") || fail 'Cannot allocate private work directory.'
 LOCK="$RUN_ROOT/r7000-enhancement.lock"
@@ -163,6 +164,10 @@ while IFS= read -r entry; do
 done < "$WORK/payload.entries"
 sort "$WORK/actual.unsorted" > "$WORK/actual"
 cmp -s "$WORK/paths" "$WORK/actual" || fail 'Payload and manifest file sets differ.'
+! grep -Fqx res/ss-latency-status.js "$WORK/paths" || fail 'The status resource is generated, not a payload file.'
+cp "$WORK/paths" "$WORK/destinations.unsorted"
+printf '%s\n' res/ss-latency-status.js >> "$WORK/destinations.unsorted"
+sort "$WORK/destinations.unsorted" > "$WORK/destinations"
 while IFS= read -r relative; do
   allowed_path "$relative" || fail 'A payload path is outside the enhancement allowlist.'
   parent=$(dirname "$KS_ROOT/$relative")
@@ -171,15 +176,16 @@ while IFS= read -r relative; do
     parent=$(dirname "$parent")
   done
   [ ! -d "$KS_ROOT/$relative" ] || fail 'An installed destination is a directory.'
-done < "$WORK/paths"
+done < "$WORK/destinations"
 (cd "$PAYLOAD" && md5sum -c "$PACKAGE/manifest.md5") > "$WORK/checksums.log" 2>&1 || fail 'Payload checksum verification failed.'
 sh -n "$PAYLOAD/ss/ssconfig.sh" || fail 'The new service script has invalid shell syntax.'
-for relative in bin/ss_latency.sh scripts/ss_anytls.sh scripts/ss_health.sh scripts/ss_failover.sh scripts/ss_adblock.sh scripts/ss_latency.sh scripts/ss_routing.sh scripts/ss_dns_hooks.sh scripts/ss_webtest.sh scripts/uninstall_shadowsocks.sh ss/cru/foreign.sh ss/rules/dnsmasq.postconf; do
+for relative in bin/ss_latency.sh init.d/S99ss_latency.sh scripts/ss_anytls.sh scripts/ss_health.sh scripts/ss_failover.sh scripts/ss_adblock.sh scripts/ss_latency.sh scripts/ss_routing.sh scripts/ss_dns_hooks.sh scripts/ss_webtest.sh scripts/uninstall_shadowsocks.sh ss/cru/foreign.sh ss/rules/dnsmasq.postconf; do
   sh -n "$PAYLOAD/$relative" || fail 'A payload script has invalid shell syntax.'
 done
 "$PAYLOAD/bin/anytls" -version > "$WORK/client-version" 2>&1 || fail 'The AnyTLS client cannot run on this router.'
 grep -q -- '-r7000\.' "$WORK/client-version" || fail 'The AnyTLS client is not the enhanced R7000 build.'
 "$PAYLOAD/bin/ss-https-probe" -h > "$WORK/probe-help" 2>&1 || fail 'The HTTPS probe cannot run on this router.'
+"$PAYLOAD/bin/ss-tcp-probe" -h > "$WORK/tcp-probe-help" 2>&1 || fail 'The TCP probe cannot run on this router.'
 # Health and service locking require locks on inherited descriptors to remain
 # held after the helper exits, then release explicitly. Filename-only tests do
 # not establish that contract.
@@ -345,7 +351,7 @@ while IFS= read -r relative; do
     size=$(du -sk "$KS_ROOT/$relative" | awk '{print $1}')
     backup_kb=$((backup_kb+size))
   fi
-done < "$WORK/paths"
+done < "$WORK/destinations"
 runtime_kb=$(du -sk "$RUNTIME_TOOL" | awk '{print $1}')
 required_kb=$((payload_kb+backup_kb+runtime_kb+1024))
 for volume in "$KS_ROOT" "$JFFS_ROOT"; do
@@ -374,7 +380,7 @@ while IFS= read -r relative; do
   elif [ ! -e "$destination" ]; then
     printf '%s|absent|0\n' "$relative" >> "$BACKUP/files.list"
   else fail 'An installed destination is not a regular file or link.'; fi
-done < "$WORK/paths"
+done < "$WORK/destinations"
 find "$WORK/desired" -print > "$WORK/desired.entries"
 : > "$WORK/desired.keys"
 while IFS= read -r entry; do
@@ -429,7 +435,7 @@ stage_one() {
   temp=$(mktemp "$(dirname "$destination")/.r7000-enhancement.XXXXXX")
   printf '%s' "$temp" > "$WORK/staged/$relative"
   cp "$PAYLOAD/$relative" "$temp"
-  case "$relative" in bin/*|scripts/*|ss/ssconfig.sh|ss/cru/*|ss/rules/dnsmasq.postconf) chmod 755 "$temp" ;; *) chmod 644 "$temp" ;; esac
+  case "$relative" in bin/*|scripts/*|init.d/*|ss/ssconfig.sh|ss/cru/*|ss/rules/dnsmasq.postconf) chmod 755 "$temp" ;; *) chmod 644 "$temp" ;; esac
 }
 commit_one() {
   relative=$1
@@ -440,9 +446,10 @@ while IFS= read -r relative; do stage_one "$relative"; done < "$WORK/paths"
 MUTATED=1
 # Install every dependency before the new safe service entry point; never call
 # the original stop, whose global OUTPUT flush would erase UU routing rules.
-for relative in bin/ss-flock bin/ss-https-probe scripts/ss_routing.sh scripts/ss_dns_hooks.sh scripts/ss_health.sh scripts/ss_anytls.sh scripts/ss_failover.sh scripts/ss_adblock.sh ss/ssconfig.sh; do
+for relative in bin/ss-flock bin/ss-https-probe scripts/ss_routing.sh scripts/ss_dns_hooks.sh scripts/ss_health.sh scripts/ss_anytls.sh scripts/ss_failover.sh scripts/ss_adblock.sh scripts/ss_latency.sh ss/ssconfig.sh; do
   commit_one "$relative"
 done
+sh "$KS_ROOT/scripts/ss_latency.sh" status > "$WORK/latency-status" 2>&1 || fail 'Cannot initialize the measurement mailbox and status resource.'
 if [ "$original_enabled" = 1 ]; then
   STOP_ATTEMPTED=1
   sh "$KS_ROOT/ss/ssconfig.sh" stop >> "$BACKUP/service.log" 2>&1 || fail 'The enhanced safe stop failed.'

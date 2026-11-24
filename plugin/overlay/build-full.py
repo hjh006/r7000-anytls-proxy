@@ -13,8 +13,8 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parent
 WORK = ROOT.parent
-VERSION = '4.38.3-r7000.5-full.1'
-NOTICE_FILES = ('LICENSE', 'THIRD_PARTY_NOTICES.md', 'MPL-2.0.txt', 'third-party-licenses.tar.gz')
+VERSION = '4.38.3-r7000.5-full.2'
+NOTICE_FILES = ('LICENSE', 'THIRD_PARTY_NOTICES.md', 'Go-LICENSE.txt', 'MPL-2.0.txt', 'third-party-licenses.tar.gz')
 ROOTS = ('bin', 'scripts', 'ss', 'webs', 'res')
 OFFLINE_ONLY = '''#!/bin/sh
 # The enhanced plugin is updated with its reviewed offline packages.
@@ -129,5 +129,5 @@ def build(notices):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--notices', type=Path, required=True,
-                        help='Directory containing LICENSE, THIRD_PARTY_NOTICES.md, MPL-2.0.txt and third-party-licenses.tar.gz')
+                        help='Directory containing LICENSE, THIRD_PARTY_NOTICES.md, Go-LICENSE.txt, MPL-2.0.txt and third-party-licenses.tar.gz')
     build(parser.parse_args().notices)

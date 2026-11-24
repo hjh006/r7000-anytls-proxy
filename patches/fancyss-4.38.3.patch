@@ -866,7 +866,7 @@ diff --git a/shadowsocks/uninstall.sh b/shadowsocks/uninstall.sh
 index a679ed2..6377fda 100755
 --- a/shadowsocks/uninstall.sh
 +++ b/shadowsocks/uninstall.sh
-@@ -3,7 +3,26 @@
+@@ -3,7 +3,34 @@
  # shadowsocks script for AM380 merlin firmware
  # by sadog (sadoneli@gmail.com) from koolshare.cn
  
@@ -891,6 +891,14 @@ index a679ed2..6377fda 100755
 +rm -f /koolshare/res/ss-health.js /koolshare/res/ss-health.css /koolshare/res/ss_health.json /koolshare/res/ss-health-status.js
 +rm -rf /tmp/ss_health
 +rm -f /tmp/ss_health.json
++# Remove only our persistent files and our exact generated status link.
++if [ -L /koolshare/res/ss-latency-status.js ] && [ "$(readlink /koolshare/res/ss-latency-status.js)" = /tmp/ss_latency.json ]; then
++	rm -f /koolshare/res/ss-latency-status.js
++fi
++rm -f /koolshare/init.d/S99ss_latency.sh /koolshare/bin/ss_latency.sh /koolshare/bin/ss-tcp-probe
++rm -f /koolshare/res/ss-latency-capabilities.js
++# An active measurement owns its private RAM files; leave them until reboot.
++# Never remove shared RAM paths or terminate another process during uninstall.
  sh /koolshare/scripts/ss_conf_remove.sh
  sleep 1
  

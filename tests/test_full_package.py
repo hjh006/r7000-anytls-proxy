@@ -76,18 +76,22 @@ class FullPackageTests(unittest.TestCase):
                 self.assertIn('shadowsocks/files/bin/ss_latency.sh',files)
                 self.assertIn('shadowsocks/files/scripts/ss_latency.sh',files)
                 self.assertIn('shadowsocks/files/res/ss-latency-capabilities.js',files)
+                self.assertIn('shadowsocks/files/init.d/S99ss_latency.sh',files)
+                self.assertEqual(tar.getmember('shadowsocks/files/init.d/S99ss_latency.sh').mode,0o755)
                 self.assertNotIn('shadowsocks/files/ss/postscripts/change_my_name.sh', files)
                 for data in files.values():
                     for secret in (b'PRIVATE-DEVICE-STATE', b'OLD-DESTRUCTIVE-INSTALLER', b'OLD-ONLINE-UPDATER'):
                         self.assertNotIn(secret, data)
                 meta = json.loads(files['shadowsocks/BUILD.json'])
-                self.assertEqual(meta['build'],'4.38.3-r7000.5-full.1')
+                self.assertEqual(meta['build'],'4.38.3-r7000.5-full.2')
+                for name in full.NOTICE_FILES:
+                    self.assertEqual(files['shadowsocks/licenses/' + name], (notices / name).read_bytes())
                 self.assertFalse(meta['personal_settings_included'])
                 self.assertFalse(meta['fresh_install_starts_proxy'])
                 self.assertIn(str(meta['fresh_file_count']).encode(), files['shadowsocks/install.sh'])
                 self.assertNotIn(b'@@FULL_FILE_COUNT@@', files['shadowsocks/install.sh'])
                 update_manifest = files['shadowsocks/update/manifest.md5'].decode().splitlines()
-                self.assertEqual(len(update_manifest), 24)
+                self.assertEqual(len(update_manifest), 25)
                 for line in update_manifest:
                     name = line.split()[1]
                     self.assertEqual(files['shadowsocks/files/' + name], files['shadowsocks/update/payload/' + name])

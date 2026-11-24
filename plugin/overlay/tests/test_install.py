@@ -12,7 +12,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-PATHS = '''bin/anytls bin/ss-flock bin/ss-https-probe bin/ss-tcp-probe bin/ss_latency.sh scripts/ss_anytls.sh scripts/ss_health.sh scripts/ss_failover.sh scripts/ss_adblock.sh scripts/ss_latency.sh scripts/ss_routing.sh scripts/ss_dns_hooks.sh scripts/ss_webtest.sh scripts/uninstall_shadowsocks.sh ss/ssconfig.sh ss/cru/foreign.sh ss/rules/dnsmasq.postconf ss/rules/cacert.pem ss/rules/cacert.pem.sha256 webs/Main_Ss_Content.asp res/ss-health.js res/ss-health.css res/icon-shadowsocks.png res/ss-latency-capabilities.js'''.split()
+PATHS = '''bin/anytls bin/ss-flock bin/ss-https-probe bin/ss-tcp-probe bin/ss_latency.sh scripts/ss_anytls.sh scripts/ss_health.sh scripts/ss_failover.sh scripts/ss_adblock.sh scripts/ss_latency.sh scripts/ss_routing.sh scripts/ss_dns_hooks.sh scripts/ss_webtest.sh scripts/uninstall_shadowsocks.sh ss/ssconfig.sh ss/cru/foreign.sh ss/rules/dnsmasq.postconf ss/rules/cacert.pem ss/rules/cacert.pem.sha256 webs/Main_Ss_Content.asp res/ss-health.js res/ss-health.css res/icon-shadowsocks.png res/ss-latency-capabilities.js init.d/S99ss_latency.sh'''.split()
 SAFE = 'bin/ss-flock bin/ss-https-probe scripts/ss_routing.sh scripts/ss_dns_hooks.sh scripts/ss_health.sh scripts/ss_anytls.sh scripts/ss_failover.sh scripts/ss_adblock.sh ss/ssconfig.sh'.split()
 MOCK = r'''
 import hashlib,json,os,pathlib,subprocess,sys
@@ -131,6 +131,20 @@ except BlockingIOError: sys.exit(1)
 if args: sys.exit(subprocess.call(args))
 '''
 
+
+def latency_fixture(name, ks, run):
+    """Run real status/boot code with only filesystem roots and owner remapped."""
+    source = (ROOT/'shadowsocks'/name).read_text()
+    if name == 'scripts/ss_latency.sh':
+        for key, old, value in [('KS_ROOT', '/koolshare', ks),
+                                ('STATE_DIR', '/tmp/ss_latency', run/'ss_latency'),
+                                ('PUBLIC_JSON', '/tmp/ss_latency.json', run/'ss_latency.json')]:
+            source = source.replace(key+'='+old, key+"='"+str(value)+"'")
+        source = source.replace('$3==0', '$3=='+str(os.getuid()))
+    else:
+        source = source.replace('/koolshare/scripts/ss_latency.sh', str(ks/'scripts/ss_latency.sh'))
+    return source
+
 class InstallerTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory(prefix='r7000-install-test-')
@@ -147,9 +161,10 @@ class InstallerTests(unittest.TestCase):
             old.write_text('old:'+path+'\n'); old.chmod(0o640)
             if path=='bin/anytls': new.write_text('#!/bin/sh\necho anytls/0.0.13-r7000.3\n')
             elif path=='bin/ss-flock': new.write_text('#!'+sys.executable+'\n'+FLOCK)
-            elif path in ('bin/ss-https-probe','bin/ss-tcp-probe'): new.write_text(PROBE)
+            elif path in ('bin/ss-https-probe','bin/ss-tcp-probe'): new.write_text(PROBE.replace('MO_BAD_PROBE', 'MO_BAD_TCP_PROBE') if path=='bin/ss-tcp-probe' else PROBE)
             elif path=='ss/ssconfig.sh': new.write_text('#!/bin/sh\nexec mock-service "$1"\n'); old.write_text('#!/bin/sh\necho old:$1 >> "$MO_ROOT/events"\nexit 19\n')
-            elif path in ('scripts/ss_routing.sh','scripts/ss_anytls.sh','scripts/ss_failover.sh','scripts/ss_dns_hooks.sh','scripts/ss_adblock.sh','scripts/ss_latency.sh'): shutil.copyfile(ROOT/'shadowsocks'/path,new)
+            elif path in ('scripts/ss_latency.sh','init.d/S99ss_latency.sh'): new.write_text(latency_fixture(path,self.ks,self.run))
+            elif path in ('scripts/ss_routing.sh','scripts/ss_anytls.sh','scripts/ss_failover.sh','scripts/ss_dns_hooks.sh','scripts/ss_adblock.sh'): shutil.copyfile(ROOT/'shadowsocks'/path,new)
             elif path.endswith('.sh') or path.endswith('postconf'): new.write_text('#!/bin/sh\n# new '+path+'\n')
             else: new.write_text('new:'+path+'\n')
             new.chmod(0o755 if path.startswith('bin/') else 0o644)
@@ -158,6 +173,7 @@ class InstallerTests(unittest.TestCase):
         (self.ks/'bin/ss-flock').unlink()
         (self.ks/'bin/ss-https-probe').unlink()
         (self.ks/'scripts/ss_adblock.sh').unlink()
+        (self.ks/'init.d/S99ss_latency.sh').unlink()
         link=self.ks/'res/icon-shadowsocks.png'; link.unlink(); link.symlink_to('previous-icon.png')
         (self.ks/'res/previous-icon.png').write_text('external previous icon')
         self.original=self.snapshot()
@@ -175,7 +191,7 @@ class InstallerTests(unittest.TestCase):
     def write_state(self): (self.r/'dbus.json').write_text(json.dumps(self.data))
     def state(self): return json.loads((self.r/'dbus.json').read_text())
     def snapshot(self):
-        return {p:('link',os.readlink(self.ks/p)) if (self.ks/p).is_symlink() else ('file',(self.ks/p).read_bytes(),stat.S_IMODE((self.ks/p).stat().st_mode)) if (self.ks/p).exists() else ('absent',) for p in PATHS}
+        return {p:('link',os.readlink(self.ks/p)) if (self.ks/p).is_symlink() else ('file',(self.ks/p).read_bytes(),stat.S_IMODE((self.ks/p).stat().st_mode)) if (self.ks/p).exists() else ('absent',) for p in PATHS+['res/ss-latency-status.js']}
     def events(self): return (self.r/'events').read_text().splitlines()
     def manifest(self):
         entries={p:hashlib.md5((self.pkg/'payload'/p).read_bytes()).hexdigest() for p in PATHS}
@@ -232,6 +248,48 @@ class InstallerTests(unittest.TestCase):
         self.data['ss_basic_enable']='0'; self.write_state()
         result=self.install(); self.assertEqual(result.returncode,0,result.stderr)
         self.assertEqual(self.events(),[]); self.assertEqual(self.state()['ss_basic_enable'],'0')
+
+    def test_latency_status_and_boot_file_are_installed_and_restorable(self):
+        self.data['ss_basic_enable']='0'; self.write_state()
+        result=self.install();self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(stat.S_IMODE((self.ks/'init.d/S99ss_latency.sh').stat().st_mode),0o755)
+        self.assertEqual(os.readlink(self.ks/'res/ss-latency-status.js'),str(self.run/'ss_latency.json'))
+        self.assertEqual(json.loads((self.run/'ss_latency.json').read_text())['state'],'idle')
+        self.assertEqual(stat.S_IMODE((self.run/'ss_latency').stat().st_mode),0o700)
+        restored=self.install(['--restore-files',str(self.backup())]);self.assertEqual(restored.returncode,0,restored.stderr)
+        self.assert_restored()
+
+    def test_tcp_probe_failure_rejects_before_mutation(self):
+        result=self.install(MO_BAD_TCP_PROBE='1');self.assertNotEqual(result.returncode,0)
+        self.assertIn('TCP probe cannot run',result.stderr);self.assert_restored('1')
+
+    def test_latency_init_failure_restores_files_without_following_foreign_state(self):
+        foreign=self.r/'foreign';foreign.mkdir();(foreign/'keep').write_text('unchanged')
+        (self.run/'ss_latency').symlink_to(foreign)
+        result=self.install();self.assertNotEqual(result.returncode,0)
+        self.assertIn('initialize the measurement mailbox',result.stderr);self.assert_restored('1')
+        self.assertEqual(self.events(),[])
+        self.assertEqual((foreign/'keep').read_text(),'unchanged')
+
+    def test_foreign_status_resource_is_restored_after_init_rejection(self):
+        self.data['ss_basic_enable']='0';self.write_state()
+        link=self.ks/'res/ss-latency-status.js';link.symlink_to('/missing/foreign-status')
+        self.original=self.snapshot()
+        result=self.install();self.assertNotEqual(result.returncode,0)
+        self.assertIn('initialize the measurement mailbox',result.stderr);self.assert_restored()
+
+    def test_regular_status_resource_mode_is_preserved_on_init_rejection(self):
+        status=self.ks/'res/ss-latency-status.js';status.write_bytes(b'foreign-status\n');status.chmod(0o640)
+        self.original=self.snapshot()
+        result=self.install();self.assertNotEqual(result.returncode,0)
+        self.assertIn('initialize the measurement mailbox',result.stderr);self.assert_restored('1')
+        self.assertEqual(self.events(),[])
+
+    def test_missing_boot_parent_rejects_before_mutation(self):
+        (self.ks/'init.d').rmdir()
+        result=self.install();self.assertNotEqual(result.returncode,0)
+        self.assertIn('destination parent is missing or is a symlink',result.stderr)
+        self.assert_restored('1');self.assertEqual(self.events(),[])
 
     def test_adblock_defaults_are_disabled_empty_and_journaled(self):
         result=self.install();self.assertEqual(result.returncode,0,result.stderr)

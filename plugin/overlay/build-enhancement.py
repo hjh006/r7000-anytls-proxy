@@ -23,6 +23,7 @@ FILES = [
     'ss/rules/cacert.pem.sha256', 'webs/Main_Ss_Content.asp',
     'res/ss-health.js', 'res/ss-health.css', 'res/icon-shadowsocks.png',
     'res/ss-latency-capabilities.js',
+    'init.d/S99ss_latency.sh',
 ]
 
 def archive_metadata(item):
@@ -55,7 +56,7 @@ def build(private=False):
         dst = package/'payload'/name
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)
-        dst.chmod(0o755 if name.startswith(('bin/', 'scripts/')) or name in
+        dst.chmod(0o755 if name.startswith(('bin/', 'scripts/', 'init.d/')) or name in
                   ('ss/ssconfig.sh', 'ss/cru/foreign.sh', 'ss/rules/dnsmasq.postconf') else 0o644)
         data = dst.read_bytes()
         checksums.append(hashlib.md5(data).hexdigest() + '  ' + name)

@@ -173,7 +173,7 @@ python3 build/r7000-enhanced/build-enhancement.py
 
 最终生成：**`build/r7000-update-generic/shadowsocks.tar.gz`**。
 
-当前增量清单包含 24 个固定文件；独立测速组件清单只包含 TCP 工具、启动脚本、测量脚本和能力声明四个文件。两者的构建器和安装器会核对各自清单。
+当前增量清单包含 25 个固定文件，其中软件中心启动脚本会在开机时重建测速的 RAM 状态。独立测速组件清单包含 TCP 工具、启动脚本、测量脚本和能力声明四个文件。两者的构建器和安装器会核对各自清单。
 
 | 文件 | 用途 |
 | --- | --- |
@@ -186,11 +186,12 @@ python3 build/r7000-enhanced/build-enhancement.py
 
 ### 2.6 自行构建完整包（可选）
 
-普通下载用户跳过此节。完整包使用第 2.5 节准备好的工作树，并需要四份来源 / 许可材料；这些文件只用于随包附带说明，不涉及设备配置。
+完整包使用第 2.5 节准备好的工作树，并随包附带来源与许可材料。装包后，使用者只需在兼容 R7000 的软件中心上传 `shadowsocks.tar.gz` 一次即可安装。
 
 ```sh
 mkdir -p downloads/full-notices
 cp LICENSE THIRD_PARTY_NOTICES.md downloads/full-notices/
+cp licenses/Go-LICENSE.txt downloads/full-notices/
 curl -fL https://github.com/hjh006/router-playground/releases/download/v4.38.3-r7000.3/MPL-2.0.txt \
   -o downloads/full-notices/MPL-2.0.txt
 curl -fL https://github.com/hjh006/router-playground/releases/download/v4.38.3-r7000.3/third-party-licenses.tar.gz \
@@ -198,7 +199,7 @@ curl -fL https://github.com/hjh006/router-playground/releases/download/v4.38.3-r
 python3 build/r7000-enhanced/build-full.py --notices downloads/full-notices
 ```
 
-生成：`build/r7000-full-generic/shadowsocks.tar.gz`。如果准备工作树使用了其他 `--dest`，按实际目录调整 `build-full.py` 路径。完整包只从校验过的原版包和公开增强代码生成，不从运行中的路由器导出文件、节点或 DBus 配置。
+生成 `build/r7000-full-generic/shadowsocks.tar.gz`。如果准备工作树使用了其他 `--dest`，按实际目录调整 `build-full.py` 路径。完整包只从校验过的原版包和公开增强代码生成。新装默认关闭代理、自动切换、广告过滤、规则更新和订阅更新，节点、设备和自定义 Hosts/DNS 由安装者配置。完整包所含上游材料的分发条件见[来源说明](THIRD_PARTY_NOTICES.md)。
 
 ## 3. 在路由器上安装
 

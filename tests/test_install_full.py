@@ -1,5 +1,6 @@
 """Execute the full installer only in isolated fake-router roots."""
 import hashlib
+import fcntl
 import importlib.util
 import json
 import os
@@ -83,7 +84,8 @@ class FullInstallerTests(unittest.TestCase):
             p=self.pkg/'files'/name;p.parent.mkdir(parents=True,exist_ok=True)
             if name=='bin/anytls':p.write_text('#!/bin/sh\necho anytls/0.0.13-r7000.3\n')
             elif name=='bin/ss-flock':p.write_text('#!'+sys.executable+'\n'+helpers.FLOCK)
-            elif name in ('bin/ss-https-probe','bin/ss-tcp-probe'):p.write_text(helpers.PROBE)
+            elif name in ('bin/ss-https-probe','bin/ss-tcp-probe'):p.write_text(helpers.PROBE.replace('MO_BAD_PROBE','MO_BAD_TCP_PROBE') if name=='bin/ss-tcp-probe' else helpers.PROBE)
+            elif name in ('scripts/ss_latency.sh','init.d/S99ss_latency.sh'):p.write_text(helpers.latency_fixture(name,self.ks,self.run))
             elif name in ['scripts/ss_failover.sh','scripts/ss_adblock.sh']:shutil.copyfile(ROOT/'plugin/overlay/shadowsocks'/name,p)
             elif name=='scripts/ss_dns_hooks.sh':shutil.copyfile(ROOT/'plugin/overlay/shadowsocks/scripts/ss_dns_hooks.sh',p)
             elif name=='scripts/ss_routing.sh':shutil.copyfile(ROOT/'plugin/overlay/shadowsocks/scripts/ss_routing.sh',p)
@@ -153,12 +155,43 @@ class FullInstallerTests(unittest.TestCase):
         self.assertEqual(os.readlink(self.ks/'bin/rss-tunnel'),'rss-local')
         self.assertEqual(os.readlink(self.ks/'init.d/S99socks5.sh'),'../scripts/ss_socks5.sh')
         self.assertFalse((self.ks/'scripts/ss_install.sh').exists())
+        self.assertEqual(stat.S_IMODE((self.ks/'init.d/S99ss_latency.sh').stat().st_mode),0o755)
+        self.assertEqual(os.readlink(self.ks/'res/ss-latency-status.js'),str(self.run/'ss_latency.json'))
+        self.assertEqual(json.loads((self.run/'ss_latency.json').read_text())['state'],'idle')
     def test_probe_must_run_before_any_mutation(self):
         out=self.install(MO_BAD_PROBE='1');self.assertNotEqual(out.returncode,0)
         self.assertIn('HTTPS probe cannot run',out.stderr);self.assert_restored()
+    def test_tcp_probe_must_run_before_any_mutation(self):
+        out=self.install(MO_BAD_TCP_PROBE='1');self.assertNotEqual(out.returncode,0)
+        self.assertIn('TCP probe cannot run',out.stderr);self.assert_restored()
+    def test_latency_init_failure_rolls_back_generated_link_and_boot_file(self):
+        foreign=self.r/'foreign';foreign.mkdir();(foreign/'keep').write_text('unchanged')
+        (self.run/'ss_latency').symlink_to(foreign)
+        out=self.install();self.assertNotEqual(out.returncode,0)
+        self.assertIn('initialize the measurement mailbox',out.stderr);self.assert_restored()
+        self.assertEqual((foreign/'keep').read_text(),'unchanged')
+    def test_boot_start_recreates_ram_without_touching_config_or_active_job(self):
+        out=self.install();self.assertEqual(out.returncode,0,out.stderr)
+        before=self.state()
+        shutil.rmtree(self.run/'ss_latency');(self.run/'ss_latency.json').unlink()
+        boot=self.ks/'init.d/S99ss_latency.sh'
+        stopped=subprocess.run(['/bin/sh',str(boot),'stop'],env=self.env,capture_output=True)
+        self.assertEqual(stopped.returncode,0);self.assertFalse((self.run/'ss_latency').exists())
+        started=subprocess.run(['/bin/sh',str(boot),'start'],env=self.env,capture_output=True)
+        self.assertEqual(started.returncode,0,started.stderr)
+        self.assertEqual(stat.S_IMODE((self.run/'ss_latency').stat().st_mode),0o700)
+        self.assertEqual(json.loads((self.run/'ss_latency.json').read_text())['state'],'idle')
+        running={'method':'router_tcp','target':'entry','transport':'ram_mailbox_v1','state':'running','job_id':'1'*32}
+        (self.run/'ss_latency.json').write_text(json.dumps(running,separators=(',',':')))
+        with (self.run/'ss_latency/job.lock').open('r+') as lock:
+            fcntl.flock(lock.fileno(),fcntl.LOCK_EX|fcntl.LOCK_NB)
+            repeated=subprocess.run(['/bin/sh',str(boot),'start'],env=self.env,capture_output=True)
+            self.assertEqual(repeated.returncode,0,repeated.stderr)
+            self.assertEqual(json.loads((self.run/'ss_latency.json').read_text()),running)
+        self.assertEqual(self.state(),before)
     def test_missing_new_dependency_is_rejected_with_valid_adjusted_manifest(self):
         global PATHS
-        for missing in ['bin/ss-https-probe','scripts/ss_failover.sh','scripts/ss_adblock.sh']:
+        for missing in ['bin/ss-https-probe','bin/ss-tcp-probe','scripts/ss_failover.sh','scripts/ss_adblock.sh','scripts/ss_latency.sh','init.d/S99ss_latency.sh','res/ss-latency-capabilities.js']:
             with self.subTest(missing=missing):
                 original_paths=PATHS;PATHS=[p for p in PATHS if p!=missing]
                 content=(self.pkg/'files'/missing).read_bytes();mode=stat.S_IMODE((self.pkg/'files'/missing).stat().st_mode)
@@ -178,6 +211,16 @@ class FullInstallerTests(unittest.TestCase):
         out=self.install(MO_FAIL='mv:ss/ssconfig.sh');self.assertNotEqual(out.returncode,0);self.assert_restored()
     def test_registration_failure_restores_files_settings_and_links(self):
         out=self.install(MO_FAIL='dbus:softcenter_module_shadowsocks_home_url');self.assertNotEqual(out.returncode,0);self.assert_restored()
+    def test_generated_status_previous_file_or_link_survives_failed_registration(self):
+        resource=self.ks/'res/ss-latency-status.js'
+        for kind in ['file','link']:
+            with self.subTest(kind=kind):
+                resource.unlink(missing_ok=True);(self.r/'failed').unlink(missing_ok=True)
+                if kind=='file':resource.write_bytes(b'foreign-status\n');resource.chmod(0o640)
+                else:resource.symlink_to('/missing/foreign-status')
+                self.original=self.snapshot()
+                out=self.install(MO_FAIL='dbus:softcenter_module_shadowsocks_home_url')
+                self.assertNotEqual(out.returncode,0);self.assert_restored()
     def test_insufficient_storage_fails_before_mutation(self):
         out=self.install(MO_SPACE='1');self.assertNotEqual(out.returncode,0);self.assert_restored()
     def test_architecture_kernel_firmware_and_root_are_checked(self):
@@ -242,6 +285,33 @@ class FullInstallerTests(unittest.TestCase):
             mode=stat.S_IMODE(p.stat().st_mode)
             self.assertEqual(mode,0o700 if p.is_dir() or p.name=='runtime-tool' else 0o600,str(p))
         restored=self.install(['--restore-files',str(backup)]);self.assertEqual(restored.returncode,0,restored.stderr);self.assert_restored()
+
+
+class LatencyUninstallTests(unittest.TestCase):
+    def test_only_owned_status_link_and_persistent_latency_files_are_removed(self):
+        patch=(ROOT/'patches/fancyss-4.38.3.patch').read_text()
+        fragment=patch.split('+# Remove only our persistent files and our exact generated status link.\n',1)[1].split(' sh /koolshare/scripts/ss_conf_remove.sh',1)[0]
+        source='\n'.join(line[1:] for line in fragment.splitlines() if line.startswith('+'))+'\n'
+        for kind in ['owned-link','foreign-link','foreign-file']:
+            with self.subTest(kind=kind),tempfile.TemporaryDirectory(prefix='latency-uninstall-') as directory:
+                root=Path(directory);ks=root/'ks';ram=root/'ram'
+                for name in ['init.d','bin','res']:(ks/name).mkdir(parents=True)
+                ram.mkdir();(ram/'keep-active-job').write_text('keep');public=ram/'ss_latency.json';public.write_text('keep-public')
+                for name in ['init.d/S99ss_latency.sh','bin/ss_latency.sh','bin/ss-tcp-probe','res/ss-latency-capabilities.js']:(ks/name).write_text('owned')
+                resource=ks/'res/ss-latency-status.js'
+                if kind=='owned-link':resource.symlink_to(public)
+                elif kind=='foreign-link':resource.symlink_to('/missing/foreign-status')
+                else:resource.write_bytes(b'foreign-status\n');resource.chmod(0o640)
+                before=('link',os.readlink(resource)) if resource.is_symlink() else ('file',resource.read_bytes(),stat.S_IMODE(resource.stat().st_mode))
+                script=source.replace('/koolshare',str(ks)).replace('/tmp/ss_latency.json',str(public))
+                result=subprocess.run(['/bin/sh','-c',script],capture_output=True)
+                self.assertEqual(result.returncode,0,result.stderr)
+                for name in ['init.d/S99ss_latency.sh','bin/ss_latency.sh','bin/ss-tcp-probe','res/ss-latency-capabilities.js']:self.assertFalse((ks/name).exists())
+                if kind=='owned-link':self.assertFalse(resource.is_symlink())
+                else:
+                    after=('link',os.readlink(resource)) if resource.is_symlink() else ('file',resource.read_bytes(),stat.S_IMODE(resource.stat().st_mode))
+                    self.assertEqual(after,before)
+                self.assertEqual((ram/'keep-active-job').read_text(),'keep');self.assertEqual(public.read_text(),'keep-public')
 
 
 if __name__=='__main__':unittest.main()
