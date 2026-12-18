@@ -13,7 +13,7 @@
   <a href="docs/guide.zh-CN.md#setup" title="固件与软件中心要求 · Firmware and Software Center requirements"><img src="https://img.shields.io/badge/Merlin-380-475E78?style=flat&amp;labelColor=26364A" alt="梅林 Merlin 380"></a>
   <a href="docs/guide.zh-CN.md#node" title="配置 AnyTLS 节点 · Configure an AnyTLS server"><img src="https://img.shields.io/badge/Proxy-AnyTLS-475E78?style=flat&amp;labelColor=26364A" alt="AnyTLS 代理 · AnyTLS proxy"></a>
   <a href="android/README.md" title="安装安卓管理端 · Install the Android app"><img src="https://img.shields.io/badge/Android-8.0%2B-475E78?logo=android&amp;logoColor=white&amp;labelColor=26364A" alt="安卓管理端 · Android 8.0+"></a>
-  <a href="#tests" title="查看测试范围和日期 · View test scope and date"><img src="https://img.shields.io/badge/Local%20Tests-272%20passed-087F72?style=flat&amp;labelColor=26364A" alt="本地测试通过 272 项 · 272 local tests passed"></a>
+  <a href="https://github.com/hjh006/r7000-anytls-proxy/actions/workflows/tests.yml" title="查看完整测试结果 · View test runs"><img src="https://github.com/hjh006/r7000-anytls-proxy/actions/workflows/tests.yml/badge.svg?branch=main&amp;event=push" alt="主分支自动测试 · Tests on main"></a>
 </p>
 
 <p align="center">
@@ -90,11 +90,11 @@ Routing covers IPv4 TCP on the main LAN (`br0`). The plugin matches network dest
 
 <a name="tests"></a>
 
-**本地测试 · Local tests** &nbsp; 2026-12-18 · [`7f60f06`](https://github.com/hjh006/r7000-anytls-proxy/commit/7f60f06f08ead74629abbdf2dd3d734036216755)
+**自动测试 · Automated tests** · [GitHub Actions](https://github.com/hjh006/r7000-anytls-proxy/actions/workflows/tests.yml)
 
-本次本地验证的 **272 项 Python 测试全部通过**，包括插件集成 149 项、仓库根目录 84 项、AnyTLS 启动脚本与健康检测 39 项。测试使用模拟环境，未连接实机。
+每次推送都会运行完整测试。徽章显示 `main` 分支的结果，点击可查看打包与安装、插件集成、健康检测、网页界面、Go 普通与竞态测试及 Android JVM 测试的日志。测试在隔离环境中运行，实机联机效果需另行验证。
 
-**All 272 Python tests passed locally** on this revision, including 149 plugin integration tests, 84 root-level tests and 39 AnyTLS wrapper and health checks. This run used simulated hardware.
+Every push runs the full suite. The badge shows the result for `main`. Open it for packaging, installation, plugin integration, health checks, web UI, Go tests with and without the race detector, and Android JVM tests. These checks run in isolation. Live devices and gaming sessions require separate verification.
 
 反馈问题时请附机型、固件、插件版本和脱敏日志。请删去密码、订阅链接、MAC 和私有 Hosts。<br>
 When reporting an issue, include the model, firmware, plugin version and redacted logs. Remove passwords, subscription URLs, MAC addresses and private Hosts entries.

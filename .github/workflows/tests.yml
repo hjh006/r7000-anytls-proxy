@@ -1,0 +1,127 @@
+name: Tests
+
+on: push
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: local
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  root:
+    name: Packaging, installation and failover
+    runs-on: ubuntu-24.04
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: python3 scripts/ci_unittest.py tests
+
+  android:
+    name: Android JVM
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - *python
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run loopback and synthetic tests
+        run: |
+          jar="$RUNNER_TEMP/json-20240303.jar"
+          curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar -o "$jar"
+          # The test driver verifies the JAR's SHA-256 before invoking javac.
+          python3 android/test.py --json-jar "$jar"
+
+  go:
+    name: Go (${{ matrix.mode }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [normal, race]
+    steps:
+      - *checkout
+      - &go
+        id: toolchain
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - &client
+        name: Check out the pinned AnyTLS client
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: cary-sas/anytls-go-add-nat
+          ref: 1a08fcf52fa56c0c1531a76839cd81cd1757dd4c
+          path: build-client/anytls
+          persist-credentials: false
+      - &patch
+        name: Apply client patch and tests
+        run: |
+          git -C build-client/anytls apply ../../patches/anytls-r7000.3.patch
+          cp client/overlay/cmd/client/reuse_test.go build-client/anytls/cmd/client/
+      - name: Test the patched client
+        working-directory: build-client/anytls
+        run: go test -count=1 ${{ matrix.mode == 'race' && '-race' || '' }} ./...
+      - name: Test all router utilities
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        working-directory: runtime-tools
+        run: go test -count=1 ${{ matrix.mode == 'race' && '-race' || '' }} ./...
+
+  plugin:
+    name: Plugin, health checks and web UI
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - *python
+      - *go
+      - *client
+      - *patch
+      - name: Cross-compile for the R7000
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: arm
+          GOARM: '5'
+        run: |
+          mkdir -p build-tools
+          (cd build-client/anytls && go build -trimpath -buildvcs=true \
+            -ldflags='-s -w -X anytls/util.ProgramVersionName=anytls/0.0.13-r7000.3' \
+            -o ../anytls-client-linux-armv5-r7000.3 ./cmd/client)
+          cd runtime-tools
+          for tool in ss-flock ss-https-probe ss-tcp-probe; do
+            go build -trimpath -ldflags='-s -w' -o "../build-tools/$tool-linux-armv5" "./cmd/$tool"
+          done
+      - name: Verify Fancyss 4.38.3 and prepare the integration tree
+        id: prepare
+        run: |
+          curl -fsSL --retry 3 https://github.com/cary-sas/v2ray_bin/releases/download/v4.38.3/shadowsocks.tar.gz -o "$RUNNER_TEMP/shadowsocks.tar.gz"
+          curl -fsSL --retry 3 https://curl.se/ca/cacert.pem -o "$RUNNER_TEMP/cacert.pem"
+          python3 scripts/prepare.py \
+            --base "$RUNNER_TEMP/shadowsocks.tar.gz" \
+            --ca-bundle "$RUNNER_TEMP/cacert.pem" \
+            --anytls-binary build-client/anytls-client-linux-armv5-r7000.3 \
+            --flock-binary build-tools/ss-flock-linux-armv5 \
+            --https-probe-binary build-tools/ss-https-probe-linux-armv5 \
+            --tcp-probe-binary build-tools/ss-tcp-probe-linux-armv5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Web UI
+        run: node build/r7000-enhanced/tests/ss-health.test.js
+      - name: AnyTLS wrapper and health checks
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: python3 scripts/ci_unittest.py build/r7000-enhanced/shadowsocks/tests
+      - name: Plugin integration
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: python3 scripts/ci_unittest.py build/r7000-enhanced/tests

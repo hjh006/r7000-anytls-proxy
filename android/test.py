@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import os
 from pathlib import Path
+import subprocess
 
 from build import BUILD, ROOT, find_java, reset_build_directory, run
 
@@ -28,9 +29,15 @@ def main():
     run([java / "bin/javac", "-encoding", "UTF-8", "--add-modules", "jdk.httpserver",
          "-classpath", jar, "-d", cache, *sources])
     classpath = str(cache) + os.pathsep + str(jar)
+    failed = []
     for test in TESTS:
-        run([java / "bin/java", "--add-modules", "jdk.httpserver", "-classpath", classpath,
-             "cn.simon.routercontrol." + test])
+        try:
+            run([java / "bin/java", "--add-modules", "jdk.httpserver", "-classpath", classpath,
+                 "cn.simon.routercontrol." + test])
+        except subprocess.CalledProcessError:
+            failed.append(test)
+    if failed:
+        raise SystemExit("Failed JVM tests: " + ", ".join(failed))
 
 
 if __name__ == "__main__":
