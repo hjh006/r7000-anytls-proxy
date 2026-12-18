@@ -5,6 +5,18 @@
 <h1 align="center">网件 R7000 AnyTLS 代理插件<br>AnyTLS Proxy for NETGEAR R7000</h1>
 
 <p align="center">
+  <a href="#downloads" title="查看安装包与版本区别 · Choose a router package"><img src="https://img.shields.io/github/v/release/hjh006/r7000-anytls-proxy?filter=v*-r7000.*&amp;label=Router%20Release&amp;logo=github&amp;logoColor=white&amp;color=0969DA&amp;labelColor=26364A" alt="路由器正式版 · Router release"></a>
+  <a href="https://github.com/hjh006/r7000-anytls-proxy/releases" title="所有版本的附件累计下载次数 · Total downloads of all release assets"><img src="https://img.shields.io/github/downloads/hjh006/r7000-anytls-proxy/total?label=Asset%20Downloads&amp;color=0969DA&amp;labelColor=26364A" alt="发布附件总下载量 · Asset downloads"></a>
+  <a href="https://github.com/hjh006/r7000-anytls-proxy/stargazers" title="查看星标用户 · View stargazers"><img src="https://img.shields.io/github/stars/hjh006/r7000-anytls-proxy?style=flat&amp;label=Stars&amp;color=0969DA&amp;labelColor=26364A" alt="GitHub 星标数 · Stars"></a>
+  <a href="LICENSE" title="MIT 仅适用于原创贡献 · MIT covers original contributions only"><img src="https://img.shields.io/github/license/hjh006/r7000-anytls-proxy?label=License&amp;color=0969DA&amp;labelColor=26364A" alt="原创部分采用 MIT 许可 · MIT for original contributions"></a><br>
+  <a href="docs/guide.zh-CN.md#setup" title="适用机型 · Supported router"><img src="https://img.shields.io/badge/NETGEAR-R7000-475E78?style=flat&amp;labelColor=26364A" alt="网件 NETGEAR R7000"></a>
+  <a href="docs/guide.zh-CN.md#setup" title="固件与软件中心要求 · Firmware and Software Center requirements"><img src="https://img.shields.io/badge/Merlin-380-475E78?style=flat&amp;labelColor=26364A" alt="梅林 Merlin 380"></a>
+  <a href="docs/guide.zh-CN.md#node" title="配置 AnyTLS 节点 · Configure an AnyTLS server"><img src="https://img.shields.io/badge/Proxy-AnyTLS-475E78?style=flat&amp;labelColor=26364A" alt="AnyTLS 代理 · AnyTLS proxy"></a>
+  <a href="android/README.md" title="安装安卓管理端 · Install the Android app"><img src="https://img.shields.io/badge/Android-8.0%2B-475E78?logo=android&amp;logoColor=white&amp;labelColor=26364A" alt="安卓管理端 · Android 8.0+"></a>
+  <a href="#tests" title="查看测试范围和日期 · View test scope and date"><img src="https://img.shields.io/badge/Local%20Tests-272%20passed-087F72?style=flat&amp;labelColor=26364A" alt="本地测试通过 272 项 · 272 local tests passed"></a>
+</p>
+
+<p align="center">
   <strong>在梅林 380 上按设备分流，用安卓手机切换节点。</strong><br>
   Route traffic by device on Merlin 380 and switch proxy servers from Android.
 </p>
@@ -75,6 +87,14 @@ Routing covers IPv4 TCP on the main LAN (`br0`). The plugin matches network dest
 - [自动故障切换与域名过滤](docs/guide.zh-CN.md#options) · [Automatic failover and domain filtering](docs/guide.en.md#options)
 - [常见问题与恢复](docs/guide.zh-CN.md#recovery) · [Troubleshooting and recovery](docs/guide.en.md#recovery)
 - [源码构建与测试 · Build and test](docs/build.md) · [版本与校验记录 · Version and checksum records](provenance.json)
+
+<a name="tests"></a>
+
+**本地测试 · Local tests** &nbsp; 2026-12-18 · [`7f60f06`](https://github.com/hjh006/r7000-anytls-proxy/commit/7f60f06f08ead74629abbdf2dd3d734036216755)
+
+本次本地验证的 **272 项 Python 测试全部通过**，包括插件集成 149 项、仓库根目录 84 项、AnyTLS 启动脚本与健康检测 39 项。测试使用模拟环境，未连接实机。
+
+**All 272 Python tests passed locally** on this revision, including 149 plugin integration tests, 84 root-level tests and 39 AnyTLS wrapper and health checks. This run used simulated hardware.
 
 反馈问题时请附机型、固件、插件版本和脱敏日志。请删去密码、订阅链接、MAC 和私有 Hosts。<br>
 When reporting an issue, include the model, firmware, plugin version and redacted logs. Remove passwords, subscription URLs, MAC addresses and private Hosts entries.
